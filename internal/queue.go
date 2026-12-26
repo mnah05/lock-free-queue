@@ -26,11 +26,6 @@ func New[T any]() *Queue[T] {
 	return q
 }
 
-// Insert adds val to the back of the queue.
-func (q *Queue[T]) Insert(val T) {
-	_ = q.insert(nil, val)
-}
-
 // InsertContext adds val to the back of the queue, cancelling the request if
 // it performs the insertion past the request deadline or ctx is cancelled.
 // If the context is already cancelled, val is not inserted and ctx.Err() is
@@ -39,15 +34,9 @@ func (q *Queue[T]) InsertContext(parent context.Context, val T) error {
 	ctx, cancel := cancellation.WithTimeout(parent)
 	defer cancel()
 
-	return q.insert(ctx, val)
-}
-
-// insert adds val with optional context cancellation. When ctx is nil the
-// operation cannot be cancelled.
-func (q *Queue[T]) insert(ctx context.Context, val T) error {
 	node := &Node[T]{value: val}
 	for {
-		if err := ctxErr(ctx); err != nil {
+		if err := ctx.Err(); err != nil {
 			return err
 		}
 
@@ -72,13 +61,6 @@ func (q *Queue[T]) insert(ctx context.Context, val T) error {
 	}
 }
 
-// Remove takes the element at the front of the queue.
-// It returns the zero value and false when the queue is empty.
-func (q *Queue[T]) Remove() (T, bool) {
-	val, ok, _ := q.remove(nil)
-	return val, ok
-}
-
 // RemoveContext takes the element at the front of the queue. It returns the
 // zero value and false when the queue is empty. If ctx is cancelled before the
 // removal completes, it returns the zero value, false, and ctx.Err(). A nil
@@ -87,15 +69,9 @@ func (q *Queue[T]) RemoveContext(parent context.Context) (T, bool, error) {
 	ctx, cancel := cancellation.WithTimeout(parent)
 	defer cancel()
 
-	return q.remove(ctx)
-}
-
-// remove takes the front element with optional context cancellation. When ctx
-// is nil the operation cannot be cancelled.
-func (q *Queue[T]) remove(ctx context.Context) (T, bool, error) {
 	var zero T
 	for {
-		if err := ctxErr(ctx); err != nil {
+		if err := ctx.Err(); err != nil {
 			return zero, false, err
 		}
 
@@ -119,11 +95,4 @@ func (q *Queue[T]) remove(ctx context.Context) (T, bool, error) {
 			return next.value, true, nil
 		}
 	}
-}
-
-func ctxErr(ctx context.Context) error {
-	if ctx == nil {
-		return nil
-	}
-	return ctx.Err()
 }

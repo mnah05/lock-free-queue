@@ -40,7 +40,7 @@ func TestEmptyQueue(t *testing.T) {
 	q := internal.New[int]()
 
 	for i := 0; i < 1000; i++ {
-		got, ok := q.Remove()
+		got, ok := remove(q)
 		if ok || got != 0 {
 			t.Fatalf("Remove on empty queue = (%d, %v), want (0, false)", got, ok)
 		}
@@ -52,26 +52,26 @@ func TestSequentialFIFO(t *testing.T) {
 	q := internal.New[int]()
 
 	for i := 0; i < n; i++ {
-		q.Insert(i)
+		insert(q, i)
 	}
 
 	for i := 0; i < n; i++ {
-		got, ok := q.Remove()
+		got, ok := remove(q)
 		if !ok || got != i {
 			t.Fatalf("Remove #%d = (%d, %v), want (%d, true)", i, got, ok, i)
 		}
 	}
 
-	if got, ok := q.Remove(); ok || got != 0 {
+	if got, ok := remove(q); ok || got != 0 {
 		t.Fatalf("Remove on drained queue = (%d, %v), want (0, false)", got, ok)
 	}
 
 	// The queue must remain usable after being completely drained.
-	q.Insert(42)
-	if got, ok := q.Remove(); !ok || got != 42 {
+	insert(q, 42)
+	if got, ok := remove(q); !ok || got != 42 {
 		t.Fatalf("Remove after re-insert = (%d, %v), want (42, true)", got, ok)
 	}
-	if got, ok := q.Remove(); ok || got != 0 {
+	if got, ok := remove(q); ok || got != 0 {
 		t.Fatalf("Remove after re-drain = (%d, %v), want (0, false)", got, ok)
 	}
 }
@@ -84,7 +84,7 @@ func TestInterleavedInsertRemoveAgainstModel(t *testing.T) {
 	const steps = 20000
 	for step := 0; step < steps; step++ {
 		if len(model) == 0 || rng.Intn(2) == 0 {
-			q.Insert(step)
+			insert(q, step)
 			model = append(model, step)
 			continue
 		}
@@ -92,19 +92,19 @@ func TestInterleavedInsertRemoveAgainstModel(t *testing.T) {
 		want := model[0]
 		model = model[1:]
 
-		got, ok := q.Remove()
+		got, ok := remove(q)
 		if !ok || got != want {
 			t.Fatalf("step %d: Remove = (%d, %v), want (%d, true)", step, got, ok, want)
 		}
 	}
 
 	for i, want := range model {
-		got, ok := q.Remove()
+		got, ok := remove(q)
 		if !ok || got != want {
 			t.Fatalf("drain %d: Remove = (%d, %v), want (%d, true)", i, got, ok, want)
 		}
 	}
-	if got, ok := q.Remove(); ok || got != 0 {
+	if got, ok := remove(q); ok || got != 0 {
 		t.Fatalf("Remove after drain = (%d, %v), want (0, false)", got, ok)
 	}
 }
@@ -123,7 +123,7 @@ func TestConcurrentSingleProducerSingleConsumerFIFO(t *testing.T) {
 		defer wg.Done()
 		<-start
 		for i := 0; i < total; i++ {
-			q.Insert(i)
+			insert(q, i)
 		}
 	}()
 
@@ -132,7 +132,7 @@ func TestConcurrentSingleProducerSingleConsumerFIFO(t *testing.T) {
 		<-start
 
 		for expected := 0; expected < total; {
-			got, ok := q.Remove()
+			got, ok := remove(q)
 			if !ok {
 				runtime.Gosched()
 				continue
@@ -157,7 +157,7 @@ func TestConcurrentSingleProducerSingleConsumerFIFO(t *testing.T) {
 	default:
 	}
 
-	if got, ok := q.Remove(); ok || got != 0 {
+	if got, ok := remove(q); ok || got != 0 {
 		t.Fatalf("final Remove = (%d, %v), want (0, false)", got, ok)
 	}
 }
@@ -182,7 +182,7 @@ func TestConcurrentProducersSingleConsumerPreservesPerProducerOrder(t *testing.T
 			defer wg.Done()
 			<-start
 			for seq := 0; seq < perProducer; seq++ {
-				q.Insert(item{producer: p, seq: seq})
+				insert(q, item{producer: p, seq: seq})
 			}
 		}()
 	}
@@ -198,7 +198,7 @@ func TestConcurrentProducersSingleConsumerPreservesPerProducerOrder(t *testing.T
 				ok  bool
 			)
 			for {
-				got, ok = q.Remove()
+				got, ok = remove(q)
 				if ok {
 					break
 				}
@@ -232,7 +232,7 @@ func TestConcurrentProducersSingleConsumerPreservesPerProducerOrder(t *testing.T
 	default:
 	}
 
-	if got, ok := q.Remove(); ok || got != (item{}) {
+	if got, ok := remove(q); ok || got != (item{}) {
 		t.Fatalf("final Remove = (%+v, %v), want (zero, false)", got, ok)
 	}
 }
@@ -257,7 +257,7 @@ func TestConcurrentSingleProducerMultipleConsumers(t *testing.T) {
 		defer close(doneInserting)
 		<-start
 		for i := 0; i < total; i++ {
-			q.Insert(i)
+			insert(q, i)
 		}
 	}()
 
@@ -289,7 +289,7 @@ func TestConcurrentSingleProducerMultipleConsumers(t *testing.T) {
 			}
 
 			for {
-				v, ok := q.Remove()
+				v, ok := remove(q)
 				if ok {
 					if !check(v) {
 						return
@@ -303,7 +303,7 @@ func TestConcurrentSingleProducerMultipleConsumers(t *testing.T) {
 				select {
 				case <-doneInserting:
 					for {
-						v, ok := q.Remove()
+						v, ok := remove(q)
 						if !ok {
 							return
 						}
@@ -382,7 +382,7 @@ func TestConcurrentManyProducersAndConsumers(t *testing.T) {
 				defer producersWG.Done()
 				<-start
 				for seq := 0; seq < perProducer; seq++ {
-					q.Insert(item{producer: p, seq: seq})
+					insert(q, item{producer: p, seq: seq})
 				}
 			}()
 		}
@@ -405,7 +405,7 @@ func TestConcurrentManyProducersAndConsumers(t *testing.T) {
 				defer func() { consumerResults[c] = local }()
 
 				for {
-					v, ok := q.Remove()
+					v, ok := remove(q)
 					if ok {
 						local = append(local, v)
 						continue
@@ -414,7 +414,7 @@ func TestConcurrentManyProducersAndConsumers(t *testing.T) {
 					select {
 					case <-doneInserting:
 						for {
-							v, ok := q.Remove()
+							v, ok := remove(q)
 							if !ok {
 								return
 							}
@@ -457,7 +457,7 @@ func TestConcurrentManyProducersAndConsumers(t *testing.T) {
 			}
 		}
 
-		if got, ok := q.Remove(); ok || got != (item{}) {
+		if got, ok := remove(q); ok || got != (item{}) {
 			t.Fatalf("round %d: final Remove = (%+v, %v), want (zero, false)", round, got, ok)
 		}
 	}

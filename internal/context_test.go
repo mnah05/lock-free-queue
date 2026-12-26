@@ -48,7 +48,7 @@ func TestInsertContextAlreadyCancelled(t *testing.T) {
 		t.Fatalf("InsertContext error = %v, want %v", err, context.Canceled)
 	}
 
-	if got, ok := q.Remove(); ok || got != 0 {
+	if got, ok := remove(q); ok || got != 0 {
 		t.Fatalf("queue changed after cancelled insert: Remove = (%d, %v), want (0, false)", got, ok)
 	}
 }

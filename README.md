@@ -5,7 +5,7 @@ A generic, lock-free FIFO queue in Go based on the Michael–Scott queue algorit
 ## Features
 
 - Generic `Queue[T]` supports any element type.
-- Multiple goroutines can call `Insert` and `Remove` concurrently.
+- Multiple goroutines can call `InsertContext` and `RemoveContext` concurrently.
 - Context-aware `InsertContext` and `RemoveContext` support cancellation and a 5-second default request timeout through `internal/cancellation`.
 - No mutexes; progress is made using atomic compare-and-swap operations.
 - Nodes are reclaimed safely by Go's garbage collector.
@@ -20,7 +20,7 @@ The queue is a singly linked list with a permanent **dummy node** at the front.
 - When the queue is empty, `head` and `tail` point to the same dummy node.
 - Each `Node` stores its value and an atomic pointer to the next node.
 
-### Insert
+### InsertContext
 
 1. Read the current `tail` and its successor.
 2. If another goroutine changed `tail`, retry.
@@ -28,13 +28,13 @@ The queue is a singly linked list with a permanent **dummy node** at the front.
 4. Otherwise, atomically link the new node with `tail.ptr.CompareAndSwap(nil, node)`.
 5. Advance `tail` to the new node. If another goroutine already advanced it, that is fine.
 
-### Remove
+### RemoveContext
 
 1. Read `head`, `tail`, and the first real node (`head.ptr`).
 2. If another goroutine changed `head`, retry.
 3. If `head == tail`, the queue appears empty:
    - If `head.ptr == nil`, it is genuinely empty; return `(zero, false)`.
-   - Otherwise a concurrent `Insert` linked a node but has not moved `tail` yet; help advance `tail` and retry.
+   - Otherwise a concurrent `InsertContext` linked a node but has not moved `tail` yet; help advance `tail` and retry.
 4. Atomically advance `head` to the next node with `CompareAndSwap`.
 5. Return the new head's value, which was the first element in the queue.
 
@@ -127,7 +127,7 @@ if err := q.InsertContext(ctx, value); err != nil {
 - A cancelled insert does not add an element. A cancelled remove does not remove an element.
 - Once an atomic CAS has committed an element, the operation finishes consistently even if cancellation races with it.
 - A nil context is treated as `context.Background()`.
-- The original `Insert` and `Remove` methods remain available for callers that do not need cancellation.
+- `InsertContext` and `RemoveContext` are the only queue mutation APIs.
 
 ## Guarantees and notes
 
@@ -135,7 +135,7 @@ if err := q.InsertContext(ctx, value); err != nil {
 - **Use `internal.New[T]()`:** the zero value of `Queue` is not ready for use.
 - **Do not copy a `Queue` after first use:** it contains atomic pointers.
 - **FIFO ordering:** elements are removed in the order they were inserted.
-- **Complexity:** `Insert` and `Remove` take amortized O(1) time.
+- **Complexity:** `InsertContext` and `RemoveContext` take amortized O(1) time.
 - **Requests are bounded:** context-aware operations are cancelled after 5 seconds by default; use a parent context to cancel earlier or propagate request cancellation.
 
 ## References
