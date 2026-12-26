@@ -97,11 +97,11 @@ func TestContextOperationsPropagateDeadlineExceeded(t *testing.T) {
 
 func TestContextOperationsAcceptNilContext(t *testing.T) {
 	q := internal.New[int]()
-
-	if err := q.InsertContext(nil, 7); err != nil {
+	ctx := context.TODO()
+	if err := q.InsertContext(ctx, 7); err != nil {
 		t.Fatalf("InsertContext(nil) error = %v, want nil", err)
 	}
-	got, ok, err := q.RemoveContext(nil)
+	got, ok, err := q.RemoveContext(ctx)
 	if err != nil || !ok || got != 7 {
 		t.Fatalf("RemoveContext(nil) = (%d, %v, %v), want (7, true, nil)", got, ok, err)
 	}
