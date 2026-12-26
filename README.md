@@ -87,6 +87,16 @@ second
 third
 ```
 
+## Concurrent throughput demo
+
+Run the included demonstration:
+
+```sh
+go run .
+```
+
+It starts 10,000 goroutines (5,000 producers and 5,000 consumers) against both the lock-free queue and a mutex-protected queue with the same context semantics, reports elapsed time, throughput, and verifies that every item is removed exactly once. It also demonstrates that a cancelled request is rejected without modifying the queue.
+
 ## Testing
 
 ```sh
