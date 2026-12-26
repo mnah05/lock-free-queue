@@ -6,9 +6,10 @@ A generic, lock-free FIFO queue in Go based on the Michael–Scott queue algorit
 
 - Generic `Queue[T]` supports any element type.
 - Multiple goroutines can call `Insert` and `Remove` concurrently.
+- Context-aware `InsertContext` and `RemoveContext` support cancellation and a 5-second default request timeout through `internal/cancellation`.
 - No mutexes; progress is made using atomic compare-and-swap operations.
 - Nodes are reclaimed safely by Go's garbage collector.
-- Includes sequential, model-based, and concurrent stress tests.
+- Includes sequential, model-based, concurrent stress, context cancellation, and integration tests.
 
 ## How it works
 
@@ -43,20 +44,33 @@ The queue is a singly linked list with a permanent **dummy node** at the front.
 package main
 
 import (
+	"context"
 	"fmt"
 
 	"lf/internal"
+	"lf/internal/cancellation"
 )
 
 func main() {
 	q := internal.New[string]()
 
-	q.Insert("first")
-	q.Insert("second")
-	q.Insert("third")
+	// Each request gets a context bounded by the default 5-second timeout.
+	ctx, cancel := cancellation.WithTimeout(context.Background())
+	defer cancel()
+
+	for _, value := range []string{"first", "second", "third"} {
+		if err := q.InsertContext(ctx, value); err != nil {
+			fmt.Println("insert cancelled:", err)
+			return
+		}
+	}
 
 	for {
-		value, ok := q.Remove()
+		value, ok, err := q.RemoveContext(ctx)
+		if err != nil {
+			fmt.Println("remove cancelled:", err)
+			return
+		}
 		if !ok {
 			break
 		}
@@ -89,8 +103,31 @@ The test suite covers:
 - Multiple producers with one consumer, preserving per-producer order.
 - One producer with multiple consumers, verifying each value is removed exactly once.
 - Multiple producers and multiple consumers over repeated stress rounds.
+- Context-aware insert/remove success, cancellation, deadline propagation, and nil-context behavior.
+- Cancellation package timeout configuration and parent cancellation propagation.
+- Integration tests with concurrent request goroutines using the cancellation package.
 - Deadlock/livelock detection through operation timeouts.
 - Go race detector checks.
+
+## Cancellation
+
+`InsertContext` and `RemoveContext` accept a `context.Context` and return an error when the request is cancelled. The `internal/cancellation` package wraps the caller's context with `DefaultTimeout` (5 seconds):
+
+```go
+ctx, cancel := cancellation.WithTimeout(requestCtx)
+defer cancel()
+
+if err := q.InsertContext(ctx, value); err != nil {
+	// err is context.Canceled or context.DeadlineExceeded
+}
+```
+
+- If the caller's context is cancelled or has an earlier deadline, that cancellation wins.
+- Operations check the context before each CAS attempt; a request that exceeds the timeout is cancelled.
+- A cancelled insert does not add an element. A cancelled remove does not remove an element.
+- Once an atomic CAS has committed an element, the operation finishes consistently even if cancellation races with it.
+- A nil context is treated as `context.Background()`.
+- The original `Insert` and `Remove` methods remain available for callers that do not need cancellation.
 
 ## Guarantees and notes
 
@@ -99,6 +136,7 @@ The test suite covers:
 - **Do not copy a `Queue` after first use:** it contains atomic pointers.
 - **FIFO ordering:** elements are removed in the order they were inserted.
 - **Complexity:** `Insert` and `Remove` take amortized O(1) time.
+- **Requests are bounded:** context-aware operations are cancelled after 5 seconds by default; use a parent context to cancel earlier or propagate request cancellation.
 
 ## References
 

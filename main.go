@@ -1,20 +1,34 @@
 package main
 
 import (
+	"context"
 	"fmt"
+	"os"
 
 	"lf/internal"
+	"lf/internal/cancellation"
 )
 
 func main() {
 	q := internal.New[string]()
 
-	q.Insert("first")
-	q.Insert("second")
-	q.Insert("third")
+	// Each request gets a context bounded by the default 5-second timeout.
+	ctx, cancel := cancellation.WithTimeout(context.Background())
+	defer cancel()
+
+	for _, value := range []string{"first", "second", "third"} {
+		if err := q.InsertContext(ctx, value); err != nil {
+			fmt.Fprintln(os.Stderr, "insert:", err)
+			return
+		}
+	}
 
 	for {
-		value, ok := q.Remove()
+		value, ok, err := q.RemoveContext(ctx)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "remove:", err)
+			return
+		}
 		if !ok {
 			break
 		}
